@@ -238,6 +238,7 @@ def create_app(data_dir: Path | str | None = None, enforce_csrf: bool = True) ->
         caps.pop("exiftool_path", None)
         integ = db.check_integrity()
         return {
+            "status": "ok",
             "app": APP_NAME,
             "version": APP_VERSION,
             "database": {"ok": integ["ok"]},

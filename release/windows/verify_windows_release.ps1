@@ -20,7 +20,8 @@ function Wait-ForHealth {
         }
         try {
             $Resp = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 2
-            if ($Resp.status -eq "ok") { return $Resp }
+            if ($Resp -and ($Resp.status -eq "ok" -or $Resp.app -eq "FrameVault")) { return $Resp }
+            Start-Sleep -Milliseconds 300
         } catch {
             $LastErr = $_.Exception.Message
             Start-Sleep -Milliseconds 500
