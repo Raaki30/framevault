@@ -709,5 +709,3 @@ def create_app(data_dir: Path | str | None = None, enforce_csrf: bool = True) ->
 
     return app
 
-
-app = create_app()

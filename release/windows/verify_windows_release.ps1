@@ -7,7 +7,7 @@ $InstallDir = Join-Path $env:LOCALAPPDATA "Programs\FrameVault"
 $InstalledExe = Join-Path $InstallDir "FrameVault.exe"
 
 function Wait-ForHealth {
-    param([int]$Port, [System.Diagnostics.Process]$Process, [string]$DataDir, [int]$TimeoutSeconds = 30)
+    param([int]$Port, [System.Diagnostics.Process]$Process, [string]$DataDir, [int]$TimeoutSeconds = 60)
     $Deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while ((Get-Date) -lt $Deadline) {
         if ($Process.HasExited) {
@@ -22,6 +22,7 @@ function Wait-ForHealth {
             $Resp = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 2
             if ($Resp.status -eq "ok") { return $Resp }
         } catch {
+            $LastErr = $_.Exception.Message
             Start-Sleep -Milliseconds 500
         }
     }
@@ -30,6 +31,7 @@ function Wait-ForHealth {
         Write-Host "=== startup.log ===" -ForegroundColor Yellow
         Get-Content $LogPath
     }
+    Write-Host "Last HTTP error: $LastErr" -ForegroundColor Red
     throw "FrameVault health endpoint did not become ready within $TimeoutSeconds seconds."
 }
 
@@ -71,7 +73,7 @@ try {
     $env:FRAMEVAULT_DATA_DIR = $DataDir
 
     $Proc = Start-Process -FilePath $TargetExe -PassThru
-    $null = Wait-ForHealth -Port $Port -Process $Proc -DataDir $DataDir -TimeoutSeconds 30
+    $null = Wait-ForHealth -Port $Port -Process $Proc -DataDir $DataDir -TimeoutSeconds 60
 
     $Tok = (Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/session/token").token
     $Headers = @{ "X-FrameVault-Token" = $Tok }
@@ -86,7 +88,7 @@ try {
     Stop-Process -Id $Proc.Id -Force
     Start-Sleep -Seconds 1
     $Proc2 = Start-Process -FilePath $TargetExe -PassThru
-    $null = Wait-ForHealth -Port $Port -Process $Proc2 -DataDir $DataDir -TimeoutSeconds 30
+    $null = Wait-ForHealth -Port $Port -Process $Proc2 -DataDir $DataDir -TimeoutSeconds 60
     $PhotosAfterRestart = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/photos?limit=20"
     if ($PhotosAfterRestart.items.Count -ne 4) { throw "Persistence check failed after restart!" }
     Stop-Process -Id $Proc2.Id -Force

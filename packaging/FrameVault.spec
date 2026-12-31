@@ -22,7 +22,7 @@ hiddenimports = (
     + collect_submodules("backend")
     + collect_submodules("anyio")
     + collect_submodules("pydantic")
-    + ["rawpy", "pillow_heif", "webview"]
+    + ["rawpy", "pillow_heif", "webview", "h11"]
 )
 
 a = Analysis(

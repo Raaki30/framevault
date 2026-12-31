@@ -30,12 +30,19 @@ if str(ROOT_DIR) not in sys.path:
 from backend.core.config import AppPaths
 
 
-def _ensure_safe_stdio() -> Path | None:
-    """Redirect None stdout/stderr in PyInstaller console=False builds to a log file.
+def _write_boot_log(log_file: Path | None, msg: str) -> None:
+    if not log_file:
+        return
+    try:
+        with open(log_file, "a", encoding="utf-8") as fh:
+            fh.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {msg}\n")
+            fh.flush()
+    except Exception:
+        pass
 
-    Without this, uvicorn and standard libraries calling sys.stderr.isatty() crash
-    silently in windowless Windows .exe builds.
-    """
+
+def _ensure_safe_stdio() -> Path | None:
+    """Redirect None stdout/stderr in PyInstaller console=False builds to startup.log."""
     log_file: Path | None = None
     try:
         paths = AppPaths()
@@ -63,7 +70,7 @@ def _find_free_port() -> int:
         return int(s.getsockname()[1])
 
 
-def _wait_for_server(url: str, timeout: float = 15.0) -> bool:
+def _wait_for_server(url: str, timeout: float = 20.0) -> bool:
     deadline = time.time() + timeout
     health_url = f"{url}/api/health"
     while time.time() < deadline:
@@ -93,7 +100,6 @@ def _launch_native_window(url: str) -> None:
     except Exception:
         pass
 
-    # Fallback on Windows: native Edge WebView chromeless app mode (wait until window closes)
     if sys.platform == "win32":
         edge_candidates = [
             shutil.which("msedge"),
@@ -129,53 +135,59 @@ def _launch_native_window(url: str) -> None:
 
 def main() -> None:
     log_file = _ensure_safe_stdio()
+    _write_boot_log(log_file, "[boot] FrameVault launcher started")
     if log_file:
         logging.basicConfig(
             filename=str(log_file),
             level=logging.INFO,
             format="%(asctime)s [%(levelname)s] %(message)s",
+            force=True,
         )
 
     try:
         import uvicorn
         from backend.api.server import create_app
 
+        _write_boot_log(log_file, "[boot] Imports loaded cleanly")
+
         port = int(os.environ.get("FRAMEVAULT_PORT", _find_free_port()))
         app = create_app()
-        # log_config=None is mandatory for PyInstaller console=False builds on Windows
+        _write_boot_log(log_file, f"[boot] FastAPI app created; binding 127.0.0.1:{port}")
+
+        # Explicit asyncio + h11 + log_config=None avoids dynamic import & NoneType.isatty crashes in PyInstaller
         config = uvicorn.Config(
             app,
             host="127.0.0.1",
             port=port,
+            loop="asyncio",
+            http="h11",
+            lifespan="off",
             log_config=None,
             access_log=False,
         )
         server = uvicorn.Server(config)
 
+        if os.environ.get("FRAMEVAULT_HEADLESS") == "1":
+            _write_boot_log(log_file, f"[boot] Running uvicorn directly on main thread at http://127.0.0.1:{port}")
+            server.run()
+            return
+
         def _run_server() -> None:
             try:
                 server.run()
             except Exception:
-                logging.error("Uvicorn server crashed:\n%s", traceback.format_exc())
+                _write_boot_log(log_file, f"[error] Uvicorn thread crashed:\n{traceback.format_exc()}")
 
         thread = threading.Thread(target=_run_server, daemon=True)
         thread.start()
 
         url = f"http://127.0.0.1:{port}"
-        _wait_for_server(url)
-
-        if os.environ.get("FRAMEVAULT_HEADLESS") == "1":
-            logging.info("FrameVault headless server listening at %s", url)
-            try:
-                while thread.is_alive():
-                    time.sleep(0.5)
-            except KeyboardInterrupt:
-                server.should_exit = True
-        else:
-            _launch_native_window(url)
-            server.should_exit = True
+        ready = _wait_for_server(url)
+        _write_boot_log(log_file, f"[boot] Server ready={ready} at {url}")
+        _launch_native_window(url)
+        server.should_exit = True
     except Exception:
-        logging.error("Fatal startup error:\n%s", traceback.format_exc())
+        _write_boot_log(log_file, f"[fatal] Startup exception:\n{traceback.format_exc()}")
         raise
 
 
