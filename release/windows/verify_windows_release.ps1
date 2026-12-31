@@ -7,28 +7,32 @@ $InstallDir = Join-Path $env:LOCALAPPDATA "Programs\FrameVault"
 $InstalledExe = Join-Path $InstallDir "FrameVault.exe"
 
 function Wait-ForHealth {
-    param(
-        [System.Diagnostics.Process]$Process,
-        [string]$Uri,
-        [int]$TimeoutSeconds = 30
-    )
-
-    $Stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
-    while ($Stopwatch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+    param([int]$Port, [System.Diagnostics.Process]$Process, [string]$DataDir, [int]$TimeoutSeconds = 30)
+    $Deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ((Get-Date) -lt $Deadline) {
         if ($Process.HasExited) {
-            throw "FrameVault.exe exited with code $($Process.ExitCode) before its health endpoint became ready."
+            $LogPath = Join-Path $DataDir "logs\startup.log"
+            if (Test-Path $LogPath) {
+                Write-Host "=== startup.log ===" -ForegroundColor Yellow
+                Get-Content $LogPath
+            }
+            throw "FrameVault.exe exited prematurely with exit code $($Process.ExitCode)."
         }
         try {
-            $Health = Invoke-RestMethod -Uri $Uri -TimeoutSec 2
-            if ($Health.status -eq "ok") { return $Health }
+            $Resp = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health" -TimeoutSec 2
+            if ($Resp.status -eq "ok") { return $Resp }
         } catch {
+            Start-Sleep -Milliseconds 500
         }
-        Start-Sleep -Milliseconds 500
+    }
+    $LogPath = Join-Path $DataDir "logs\startup.log"
+    if (Test-Path $LogPath) {
+        Write-Host "=== startup.log ===" -ForegroundColor Yellow
+        Get-Content $LogPath
     }
     throw "FrameVault health endpoint did not become ready within $TimeoutSeconds seconds."
 }
 
-# Create isolated test photo library + data dir
 $TestRoot = Join-Path $env:TEMP ("fv_win_verify_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 $PhotoDir = Join-Path $TestRoot "Wedding_Test_Photos"
 $DataDir = Join-Path $TestRoot "AppData"
@@ -67,7 +71,7 @@ try {
     $env:FRAMEVAULT_DATA_DIR = $DataDir
 
     $Proc = Start-Process -FilePath $TargetExe -PassThru
-    $Health = Wait-ForHealth -Process $Proc -Uri "http://127.0.0.1:$Port/api/health"
+    $null = Wait-ForHealth -Port $Port -Process $Proc -DataDir $DataDir -TimeoutSeconds 30
 
     $Tok = (Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/session/token").token
     $Headers = @{ "X-FrameVault-Token" = $Tok }
@@ -82,7 +86,7 @@ try {
     Stop-Process -Id $Proc.Id -Force
     Start-Sleep -Seconds 1
     $Proc2 = Start-Process -FilePath $TargetExe -PassThru
-    Wait-ForHealth -Process $Proc2 -Uri "http://127.0.0.1:$Port/api/health" | Out-Null
+    $null = Wait-ForHealth -Port $Port -Process $Proc2 -DataDir $DataDir -TimeoutSeconds 30
     $PhotosAfterRestart = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/photos?limit=20"
     if ($PhotosAfterRestart.items.Count -ne 4) { throw "Persistence check failed after restart!" }
     Stop-Process -Id $Proc2.Id -Force

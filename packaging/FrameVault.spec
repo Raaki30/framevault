@@ -20,6 +20,8 @@ hiddenimports = (
     + collect_submodules("fastapi")
     + collect_submodules("starlette")
     + collect_submodules("backend")
+    + collect_submodules("anyio")
+    + collect_submodules("pydantic")
     + ["rawpy", "pillow_heif", "webview"]
 )
 
