@@ -121,7 +121,10 @@ class TestFrameVaultSecurityAudit(unittest.TestCase):
         secret_img = self.outside_dir / "PRIVATE.JPG"
         Image.new("RGB", (200, 200), (255, 0, 0)).save(secret_img, quality=85)
         link_path = self.src_dir / "LINKED_SECRET.JPG"
-        os.symlink(secret_img, link_path)
+        try:
+            os.symlink(secret_img, link_path)
+        except OSError:
+            self.skipTest("Symlink creation requires elevated privileges or Developer Mode on Windows")
 
         scanned = scan_supported_images(self.src_dir, recursive=True)
         scanned_names = [p.name for p in scanned]
