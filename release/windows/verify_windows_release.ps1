@@ -6,6 +6,28 @@ $SetupExe = Join-Path $ReleaseDir "FrameVault_Setup_2.0.0_x64.exe"
 $InstallDir = Join-Path $env:LOCALAPPDATA "Programs\FrameVault"
 $InstalledExe = Join-Path $InstallDir "FrameVault.exe"
 
+function Wait-ForHealth {
+    param(
+        [System.Diagnostics.Process]$Process,
+        [string]$Uri,
+        [int]$TimeoutSeconds = 30
+    )
+
+    $Stopwatch = [System.Diagnostics.Stopwatch]::StartNew()
+    while ($Stopwatch.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+        if ($Process.HasExited) {
+            throw "FrameVault.exe exited with code $($Process.ExitCode) before its health endpoint became ready."
+        }
+        try {
+            $Health = Invoke-RestMethod -Uri $Uri -TimeoutSec 2
+            if ($Health.status -eq "ok") { return $Health }
+        } catch {
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    throw "FrameVault health endpoint did not become ready within $TimeoutSeconds seconds."
+}
+
 # Create isolated test photo library + data dir
 $TestRoot = Join-Path $env:TEMP ("fv_win_verify_" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 $PhotoDir = Join-Path $TestRoot "Wedding_Test_Photos"
@@ -45,10 +67,7 @@ try {
     $env:FRAMEVAULT_DATA_DIR = $DataDir
 
     $Proc = Start-Process -FilePath $TargetExe -PassThru
-    Start-Sleep -Seconds 3
-
-    $Health = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/health"
-    if ($Health.status -ne "ok") { throw "Health check failed" }
+    $Health = Wait-ForHealth -Process $Proc -Uri "http://127.0.0.1:$Port/api/health"
 
     $Tok = (Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/session/token").token
     $Headers = @{ "X-FrameVault-Token" = $Tok }
@@ -63,7 +82,7 @@ try {
     Stop-Process -Id $Proc.Id -Force
     Start-Sleep -Seconds 1
     $Proc2 = Start-Process -FilePath $TargetExe -PassThru
-    Start-Sleep -Seconds 3
+    Wait-ForHealth -Process $Proc2 -Uri "http://127.0.0.1:$Port/api/health" | Out-Null
     $PhotosAfterRestart = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/photos?limit=20"
     if ($PhotosAfterRestart.items.Count -ne 4) { throw "Persistence check failed after restart!" }
     Stop-Process -Id $Proc2.Id -Force
