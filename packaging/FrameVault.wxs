@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- WiX Toolset v4 MSI Installer for FrameVault v2.0.0 (Windows x64, Per-User Least Privilege) -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="FrameVault"
+    Manufacturer="FrameVault Local DAM"
+    Version="2.0.0.0"
+    UpgradeCode="9A7C5E31-42D8-4F6B-B8E1-6D2C4F9A3E20"
+    Scope="perUser"
+    InstallerVersion="500">
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of FrameVault is already installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Icon Id="FrameVaultIcon.ico" SourceFile="..\assets\framevault.ico" />
+    <Property Id="ARPPRODUCTICON" Value="FrameVaultIcon.ico" />
+
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="ProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="FrameVault" />
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="FrameVault" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder" />
+
+    <!-- Bundle all PyInstaller output files from dist\FrameVault -->
+    <ComponentGroup Id="AppFiles" Directory="INSTALLFOLDER">
+      <Files Include="..\dist\FrameVault\**" />
+    </ComponentGroup>
+
+    <!-- Start Menu & Desktop Shortcuts (Cleanly removed on Uninstall; User Data Untouched) -->
+    <ComponentGroup Id="AppShortcuts">
+      <Component Id="StartMenuShortcut" Directory="ApplicationProgramsFolder" Guid="B3E19F42-8C24-4A19-9D55-2E7B1C8A4F01">
+        <Shortcut
+          Id="StartMenuFrameVaultShortcut"
+          Name="FrameVault"
+          Description="Local-First AI Photo Curation &amp; DAM"
+          Target="[INSTALLFOLDER]FrameVault.exe"
+          WorkingDirectory="INSTALLFOLDER"
+          Icon="FrameVaultIcon.ico" />
+        <RemoveFolder Id="CleanStartMenuFolder" On="uninstall" />
+        <RegistryValue Root="HKCU" Key="Software\FrameVaultLocalDAM\FrameVault" Name="StartMenuInstalled" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+
+      <Component Id="DesktopShortcut" Directory="DesktopFolder" Guid="C4F28A53-7D35-4B28-8E66-3F8C2D9B5A02">
+        <Shortcut
+          Id="DesktopFrameVaultShortcut"
+          Name="FrameVault"
+          Description="Local-First AI Photo Curation &amp; DAM"
+          Target="[INSTALLFOLDER]FrameVault.exe"
+          WorkingDirectory="INSTALLFOLDER"
+          Icon="FrameVaultIcon.ico" />
+        <RegistryValue Root="HKCU" Key="Software\FrameVaultLocalDAM\FrameVault" Name="DesktopInstalled" Type="integer" Value="1" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="MainApplication" Title="FrameVault Desktop Application" Level="1">
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentGroupRef Id="AppShortcuts" />
+    </Feature>
+  </Package>
+</Wix>

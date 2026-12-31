@@ -1,0 +1,12 @@
+# Core runtime (bounded ranges for reproducible Windows builds; run `pip-audit` on target)
+fastapi>=0.115.0,<1.0.0
+uvicorn>=0.30.0,<1.0.0
+pillow>=10.4.0,<12.0.0
+numpy>=1.26.0,<3.0.0
+opencv-python>=4.10.0,<5.0.0
+onnxruntime>=1.19.0,<2.0.0
+
+# Recommended on Windows for full RAW demosaicing, HEIC, and native WebView2 shell
+rawpy>=0.23.0,<1.0.0
+pillow-heif>=0.18.0,<2.0.0
+pywebview>=5.2,<7.0

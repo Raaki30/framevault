@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FrameVault</title>
+  <link rel="stylesheet" href="/css/app.css" />
+</head>
+<body>
+  <!-- Slim global loading progress bar -->
+  <div id="globalProgress" class="global-progress" hidden>
+    <div class="global-progress-bar"></div>
+  </div>
+
+  <!-- Minimalist Top Navigation Bar -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-mark"></span>
+        <span class="brand-name">FrameVault</span>
+      </div>
+      <nav class="main-nav" aria-label="Primary">
+        <button class="nav-pill active" data-tab="library" id="navLibrary">
+          Library <span class="pill-count" id="navTotalCount">0</span>
+        </button>
+        <button class="nav-pill" data-tab="compare" id="navCompare">
+          Compare
+        </button>
+        <button class="nav-pill" data-tab="organize" id="navOrganize">
+          Auto-Organize
+        </button>
+      </nav>
+    </div>
+
+    <div class="topbar-right">
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="7"></circle>
+          <line x1="20" y1="20" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input id="searchInput" type="search" placeholder="Search photos, camera, lens..." autocomplete="off" />
+      </div>
+      <button id="btnRunAIQuick" class="btn btn-subtle" title="Run local AI quality & face analysis">
+        <span class="btn-label">AI Analyze</span>
+      </button>
+      <button id="btnOpenImport" class="btn btn-primary">
+        <span class="btn-label">+ Import Photos</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main App Shell -->
+  <div class="app-shell">
+    <!-- TAB 1: LIBRARY & CULL -->
+    <section id="tab-library" class="tab-view active">
+      <div class="library-bar">
+        <div class="filter-pills" id="filterPills">
+          <button class="chip active" data-filter="all">All <span id="cntAll">0</span></button>
+          <button class="chip" data-filter="pick">Picks <span id="cntPick">0</span></button>
+          <button class="chip" data-filter="unflagged">Unflagged <span id="cntUnflagged">0</span></button>
+          <button class="chip" data-filter="reject">Rejected <span id="cntReject">0</span></button>
+          <button class="chip" data-filter="top">4★+</button>
+        </div>
+
+        <div class="library-controls">
+          <button id="btnSelectAll" class="btn btn-ghost btn-sm">Select All</button>
+          <button id="btnSelectRejected" class="btn btn-ghost btn-sm">Select Rejected</button>
+          <select id="sortSelect" class="select-minimal" aria-label="Sort photos">
+            <option value="capture_desc">Newest First</option>
+            <option value="capture_asc">Oldest First</option>
+            <option value="rating_desc">Highest Rated</option>
+            <option value="filename_asc">Filename A–Z</option>
+          </select>
+          <label class="zoom-control" title="Grid size">
+            <span class="zoom-label">Size</span>
+            <input id="thumbSizeSlider" type="range" min="150" max="320" value="210" />
+          </label>
+          <button id="btnToggleInspector" class="btn btn-ghost btn-sm" title="Toggle photo details panel">
+            Info
+          </button>
+        </div>
+      </div>
+
+      <div class="library-body">
+        <!-- Scrollable Photo Grid Container -->
+        <main class="grid-scroll-area" id="gridScrollArea">
+          <div id="photoGrid" class="photo-grid"></div>
+          <div id="emptyState" class="empty-state" hidden>
+            <div class="empty-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <rect x="3" y="5" width="18" height="14" rx="2"></rect>
+                <circle cx="8.5" cy="10.5" r="1.5"></circle>
+                <path d="M21 15l-5-5L5 19"></path>
+              </svg>
+            </div>
+            <h2>No photos in your library yet</h2>
+            <p>Import a folder of RAW or JPEG photos to start culling, comparing, and auto-organizing.</p>
+            <button id="btnEmptyImport" class="btn btn-primary btn-lg">
+              <span class="btn-label">+ Import Photo Folder</span>
+            </button>
+          </div>
+        </main>
+
+        <!-- Collapsible Minimalist Inspector Drawer -->
+        <aside id="inspectorDrawer" class="inspector-drawer" hidden>
+          <div class="inspector-header">
+            <span class="inspector-title">Photo Details</span>
+            <button id="btnCloseInspector" class="icon-btn" aria-label="Close details">&times;</button>
+          </div>
+          <div id="inspectorContent" class="inspector-content">
+            <p class="muted-text">Select a photo to inspect camera EXIF, AI quality score, and curation controls.</p>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Floating Bottom Selection Action Bar -->
+      <div id="selectionBar" class="selection-bar" hidden>
+        <div class="selection-count">
+          <strong id="selCountNum">0</strong> selected
+        </div>
+        <div class="selection-divider"></div>
+        <div class="selection-actions">
+          <button id="btnSelPick" class="btn btn-subtle btn-sm" title="Shortcut: P">
+            <span class="btn-label">✓ Pick</span>
+          </button>
+          <button id="btnSelReject" class="btn btn-subtle btn-sm" title="Shortcut: X">
+            <span class="btn-label">✕ Reject</span>
+          </button>
+          <button id="btnSelUnflag" class="btn btn-ghost btn-sm" title="Shortcut: U">
+            <span class="btn-label">Clear Flag</span>
+          </button>
+          <div class="star-strip" id="selStars" title="Rate selected (1–5)">
+            <button data-star="1">★</button>
+            <button data-star="2">★</button>
+            <button data-star="3">★</button>
+            <button data-star="4">★</button>
+            <button data-star="5">★</button>
+          </div>
+          <div class="selection-divider"></div>
+          <button id="btnSelCompare" class="btn btn-primary btn-sm" title="Shortcut: C">
+            <span class="btn-label">Compare</span>
+          </button>
+          <button id="btnSelDelete" class="btn btn-danger btn-sm" title="Delete or quarantine selected photos">
+            <span class="btn-label">Delete Selected</span>
+          </button>
+          <button id="btnSelClear" class="icon-btn" title="Clear selection">&times;</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: PRO COMPARE & BURSTS -->
+    <section id="tab-compare" class="tab-view">
+      <div class="compare-toolbar">
+        <div class="compare-toolbar-left">
+          <span class="section-label">Side-by-Side Compare</span>
+          <button id="btnLoadBursts" class="btn btn-subtle btn-sm">
+            <span class="btn-label">Find Similar Bursts</span>
+          </button>
+          <div id="burstStrip" class="burst-strip"></div>
+        </div>
+        <div class="compare-toolbar-right">
+          <span class="sync-badge">Sync Zoom &amp; Pan</span>
+          <button class="btn btn-ghost btn-sm zoom-preset active" data-zoom="1">Fit</button>
+          <button class="btn btn-ghost btn-sm zoom-preset" data-zoom="2">200%</button>
+          <button class="btn btn-ghost btn-sm zoom-preset" data-zoom="3">300%</button>
+          <button id="btnCompareResetPan" class="btn btn-ghost btn-sm">Reset View</button>
+        </div>
+      </div>
+
+      <div id="compareEmpty" class="empty-state">
+        <div class="empty-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+            <rect x="3" y="4" width="8" height="16" rx="1.5"></rect>
+            <rect x="13" y="4" width="8" height="16" rx="1.5"></rect>
+          </svg>
+        </div>
+        <h2>Compare photos side-by-side</h2>
+        <p>Select 2 to 4 photos in Library and click <strong>Compare</strong>, or let FrameVault find similar bursts automatically.</p>
+        <div class="empty-actions">
+          <button id="btnCompareAutoBursts" class="btn btn-primary btn-lg">
+            <span class="btn-label">Auto-Find Similar Photos</span>
+          </button>
+          <button id="btnCompareGoLibrary" class="btn btn-subtle btn-lg">
+            <span class="btn-label">Pick from Library</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="compareStage" class="compare-stage" hidden></div>
+    </section>
+
+    <!-- TAB 3: SMART AUTO-ORGANIZE -->
+    <section id="tab-organize" class="tab-view">
+      <div class="organize-scroll">
+        <div class="organize-container">
+          <div class="organize-hero">
+            <div>
+              <div class="hero-kicker">1-Click Event Intelligence</div>
+              <h1>Smart Auto-Organize</h1>
+              <p>FrameVault automatically analyzes your photos—timestamps, faces, lighting, and context—detects what event you photographed, and organizes everything into clean physical folders.</p>
+            </div>
+            <button id="btnSmartAnalyze" class="btn btn-primary btn-lg">
+              <span class="btn-label">Auto-Detect Event &amp; Preview Folders</span>
+            </button>
+          </div>
+
+          <div id="smartOrgEmpty" class="organize-placeholder">
+            <p>Click <strong>Auto-Detect Event &amp; Preview Folders</strong> above. Your original files stay completely untouched until you approve the folder plan.</p>
+          </div>
+
+          <div id="smartOrgPlan" class="smart-plan" hidden>
+            <div class="detected-banner">
+              <div class="detected-main">
+                <span class="detected-pill" id="detectedEventType">Wedding</span>
+                <span class="detected-conf" id="detectedConfidence">92% confidence</span>
+              </div>
+              <p id="detectedReasoning" class="detected-reason"></p>
+            </div>
+
+            <div class="plan-config-grid">
+              <div class="field-group">
+                <label for="orgEventName">Event Folder Name</label>
+                <input id="orgEventName" type="text" placeholder="2026-12-31_Wedding" />
+              </div>
+              <div class="field-group">
+                <label for="orgTargetRoot">Destination Root Folder</label>
+                <div class="input-with-btn">
+                  <input id="orgTargetRoot" type="text" placeholder="C:\Photos\Organized" />
+                  <button id="btnBrowseOrgTarget" class="btn btn-subtle btn-sm">Browse</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="plan-options-row">
+              <label class="radio-card">
+                <input type="radio" name="orgOp" value="copy" checked />
+                <span><strong>Copy (Recommended)</strong> — Keeps originals safe</span>
+              </label>
+              <label class="radio-card">
+                <input type="radio" name="orgOp" value="move" />
+                <span><strong>Move</strong> — Moves files into new folders</span>
+              </label>
+              <label class="check-inline">
+                <input type="checkbox" id="orgIncludeRejected" />
+                <span>Include rejected photos in <code>99_Rejected_Review</code></span>
+              </label>
+            </div>
+
+            <h3 class="subhead">Detected Folder Structure</h3>
+            <div id="phaseCards" class="phase-cards"></div>
+
+            <div class="plan-footer">
+              <button id="btnSmartExecute" class="btn btn-primary btn-lg">
+                <span class="btn-label">Organize Folders Now</span>
+              </button>
+              <button id="btnSmartRollback" class="btn btn-subtle btn-lg" hidden>
+                <span class="btn-label">Undo Last Organize</span>
+              </button>
+            </div>
+
+            <div id="smartOrgResult" class="result-banner" hidden></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- MODAL: IMPORT PHOTOS -->
+  <div id="importModal" class="modal-backdrop" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Import Photos</h3>
+        <button id="btnCloseImport" class="icon-btn" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="field-group">
+          <label for="importPathInput">Source Folder Path</label>
+          <div class="input-with-btn">
+            <input id="importPathInput" type="text" placeholder="C:\Users\You\Pictures\Shoot_01" />
+            <button id="btnBrowseImport" class="btn btn-subtle btn-sm">Browse</button>
+          </div>
+        </div>
+        <div id="importBrowser" class="folder-browser" hidden>
+          <div class="browser-bar">
+            <button id="btnImportUp" class="btn btn-ghost btn-sm">↑ Up</button>
+            <span id="importBrowserPath" class="browser-path"></span>
+          </div>
+          <ul id="importBrowserList" class="browser-list"></ul>
+        </div>
+        <div class="import-options">
+          <label class="check-inline">
+            <input type="checkbox" id="importRecursive" checked />
+            <span>Include subfolders</span>
+          </label>
+          <label class="check-inline">
+            <input type="checkbox" id="importAutoOrganizeAfter" />
+            <span>Open Smart Auto-Organize right after import</span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="btnCancelImport" class="btn btn-ghost">Cancel</button>
+        <button id="btnStartImport" class="btn btn-primary">
+          <span class="btn-label">Import Folder</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: FOLDER BROWSER FOR AUTO-ORGANIZE DESTINATION -->
+  <div id="targetBrowserModal" class="modal-backdrop" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Choose Destination Folder</h3>
+        <button id="btnCloseTargetBrowser" class="icon-btn" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="browser-bar">
+          <button id="btnTargetUp" class="btn btn-ghost btn-sm">↑ Up</button>
+          <span id="targetBrowserPath" class="browser-path"></span>
+        </div>
+        <ul id="targetBrowserList" class="browser-list tall"></ul>
+      </div>
+      <div class="modal-foot">
+        <button id="btnCancelTargetBrowser" class="btn btn-ghost">Cancel</button>
+        <button id="btnSelectTargetFolder" class="btn btn-primary">Use This Folder</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: DELETE SELECTED CONFIRMATION -->
+  <div id="deleteModal" class="modal-backdrop" hidden>
+    <div class="modal-card modal-sm">
+      <div class="modal-head">
+        <h3>Delete Selected Photos</h3>
+        <button id="btnCloseDelete" class="icon-btn" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="deleteSummaryText" class="modal-desc"></p>
+        <div class="delete-modes">
+          <label class="radio-card">
+            <input type="radio" name="deleteMode" value="quarantine" checked />
+            <span><strong>Move to FrameVault Trash (Safe)</strong> — Moves files out of your shoot folder into a recoverable quarantine folder.</span>
+          </label>
+          <label class="radio-card">
+            <input type="radio" name="deleteMode" value="remove_from_catalog" />
+            <span><strong>Remove from Library Only</strong> — Keeps original files untouched on disk.</span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="btnCancelDelete" class="btn btn-ghost">Cancel</button>
+        <button id="btnConfirmDelete" class="btn btn-danger">
+          <span class="btn-label">Delete Selected</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- OVERLAY: FULL-SCREEN LOUPE VIEWER -->
+  <div id="loupeOverlay" class="loupe-overlay" hidden>
+    <div class="loupe-topbar">
+      <div class="loupe-meta">
+        <strong id="loupeFilename"></strong>
+        <span id="loupeExifSummary" class="muted-text"></span>
+      </div>
+      <div class="loupe-actions">
+        <button id="btnLoupePick" class="btn btn-subtle btn-sm">✓ Pick (P)</button>
+        <button id="btnLoupeReject" class="btn btn-subtle btn-sm">✕ Reject (X)</button>
+        <button id="btnLoupeZoom" class="btn btn-ghost btn-sm">Zoom 100%</button>
+        <button id="btnLoupeDelete" class="btn btn-danger btn-sm">Delete</button>
+        <button id="btnCloseLoupe" class="icon-btn" aria-label="Close viewer">&times;</button>
+      </div>
+    </div>
+    <div class="loupe-stage">
+      <button id="btnLoupePrev" class="loupe-nav prev" aria-label="Previous photo">&#8249;</button>
+      <div id="loupeCanvas" class="loupe-canvas">
+        <img id="loupeImg" alt="Photo preview" />
+      </div>
+      <button id="btnLoupeNext" class="loupe-nav next" aria-label="Next photo">&#8250;</button>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATIONS -->
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>
