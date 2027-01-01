@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- WiX Toolset v4 MSI Installer for FrameVault v2.0.0 (Windows x64, Per-User Least Privilege) -->
+<!-- WiX Toolset v4 MSI Installer for FrameVault v4.1.0 (Windows x64, Per-User Least Privilege) -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package
     Name="FrameVault"
     Manufacturer="FrameVault Local DAM"
-    Version="2.0.0.0"
+    Version="4.1.0.0"
     UpgradeCode="9A7C5E31-42D8-4F6B-B8E1-6D2C4F9A3E20"
     Scope="perUser"
     InstallerVersion="500">

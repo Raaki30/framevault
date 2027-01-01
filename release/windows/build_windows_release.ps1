@@ -1,8 +1,8 @@
-# Reproducible Windows x64 Build & Packaging Script for FrameVault v2.0.0
+# Reproducible Windows x64 Build & Packaging Script for FrameVault v4.1.0
 # Outputs:
-#   release/windows/FrameVault_2.0.0_x64_Portable.zip  (contains FrameVault.exe + runtime)
-#   release/windows/FrameVault_Setup_2.0.0_x64.exe     (Inno Setup 6 per-user installer)
-#   release/windows/FrameVault_2.0.0_x64.msi           (WiX Toolset v4 per-user MSI installer)
+#   release/windows/FrameVault_4.1.0_x64_Portable.zip  (contains FrameVault.exe + runtime)
+#   release/windows/FrameVault_Setup_4.1.0_x64.exe     (Inno Setup 6 per-user installer)
+#   release/windows/FrameVault_4.1.0_x64.msi           (WiX Toolset v4 per-user MSI installer)
 #   release/windows/SHA256SUMS.txt
 
 $ErrorActionPreference = "Stop"
@@ -24,14 +24,14 @@ if (-not (Test-Path $ExePath)) {
 }
 
 Write-Host "[3/5] Packaging Portable x64 ZIP..." -ForegroundColor Cyan
-$PortableZip = Join-Path $ReleaseDir "FrameVault_2.0.0_x64_Portable.zip"
+$PortableZip = Join-Path $ReleaseDir "FrameVault_4.1.0_x64_Portable.zip"
 if (Test-Path $PortableZip) { Remove-Item $PortableZip -Force }
 Compress-Archive -Path (Join-Path $RepoRoot "dist\FrameVault\*") -DestinationPath $PortableZip
 
 Write-Host "[4/5] Building Windows MSI Installer via WiX Toolset v4..." -ForegroundColor Cyan
 $WixCmd = Get-Command wix -ErrorAction SilentlyContinue
 if ($WixCmd) {
-    $MsiOut = Join-Path $ReleaseDir "FrameVault_2.0.0_x64.msi"
+    $MsiOut = Join-Path $ReleaseDir "FrameVault_4.1.0_x64.msi"
     wix build -arch x64 (Join-Path $RepoRoot "packaging\FrameVault.wxs") -o $MsiOut
     Write-Host "Built MSI: $MsiOut" -ForegroundColor Green
 } else {

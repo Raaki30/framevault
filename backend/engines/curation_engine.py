@@ -14,6 +14,7 @@ import cv2
 import numpy as np
 
 from backend.core.database import CatalogDatabase, utc_now_iso
+from backend.core.native_dialogs import send_to_windows_recycle_bin
 from backend.core.security import is_symlink_or_reparse
 
 MAX_CV_PREVIEW_BYTES = 100 * 1024 * 1024
@@ -221,8 +222,10 @@ class CurationEngine:
         """
         if not photo_ids:
             return {"removed": 0, "mode": mode}
-        if mode not in ("catalog_only", "quarantine"):
-            raise ValueError("mode must be 'catalog_only' or 'quarantine'")
+        if mode == "remove_from_catalog":
+            mode = "catalog_only"
+        if mode not in ("catalog_only", "quarantine", "recycle_bin"):
+            raise ValueError("mode must be 'catalog_only', 'quarantine', or 'recycle_bin'")
 
         placeholders = ",".join("?" for _ in photo_ids)
         rows = self.db.query_all(
@@ -230,7 +233,23 @@ class CurationEngine:
             tuple(photo_ids),
         )
         moved_files: list[dict[str, str]] = []
-        if mode == "quarantine":
+        if mode == "recycle_bin":
+            for r in rows:
+                src = Path(r["original_path"])
+                if src.is_file():
+                    recycled = send_to_windows_recycle_bin(src)
+                    if recycled:
+                        moved_files.append({"from": str(src), "to": "Windows Recycle Bin"})
+                    elif quarantine_dir is not None:
+                        quarantine_dir.mkdir(parents=True, exist_ok=True)
+                        dst = quarantine_dir / src.name
+                        idx = 1
+                        while dst.exists():
+                            dst = quarantine_dir / f"{src.stem}_{idx}{src.suffix}"
+                            idx += 1
+                        shutil.move(str(src), str(dst))
+                        moved_files.append({"from": str(src), "to": str(dst)})
+        elif mode == "quarantine":
             if quarantine_dir is None:
                 raise ValueError("quarantine_dir is required for quarantine mode")
             quarantine_dir.mkdir(parents=True, exist_ok=True)

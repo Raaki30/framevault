@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "FrameVault"
-APP_VERSION = "2.0.0"
+APP_VERSION = "4.1.0"
 
 # Supported RAW camera formats (LibRaw + embedded preview parser)
 RAW_EXTENSIONS: frozenset[str] = frozenset({

@@ -58,9 +58,9 @@ jobs:
           name: FrameVault-Windows-x64-Release
           if-no-files-found: warn
           path: |
-            release/windows/FrameVault_2.0.0_x64_Portable.zip
-            release/windows/FrameVault_Setup_2.0.0_x64.exe
-            release/windows/FrameVault_2.0.0_x64.msi
+            release/windows/FrameVault_4.1.0_x64_Portable.zip
+            release/windows/FrameVault_Setup_4.1.0_x64.exe
+            release/windows/FrameVault_4.1.0_x64.msi
             release/windows/SHA256SUMS.txt
             release/windows/BUILD_AND_VERIFICATION_REPORT.md
 
@@ -69,7 +69,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            release/windows/FrameVault_2.0.0_x64_Portable.zip
-            release/windows/FrameVault_Setup_2.0.0_x64.exe
-            release/windows/FrameVault_2.0.0_x64.msi
+            release/windows/FrameVault_4.1.0_x64_Portable.zip
+            release/windows/FrameVault_Setup_4.1.0_x64.exe
+            release/windows/FrameVault_4.1.0_x64.msi
             release/windows/SHA256SUMS.txt

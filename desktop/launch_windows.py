@@ -87,13 +87,25 @@ def _launch_native_window(url: str) -> None:
     try:
         import webview  # type: ignore
 
-        webview.create_window(
+        class NativeDesktopBridge:
+            def pick_folder(self):
+                res = window.create_file_dialog(webview.FOLDER_DIALOG)
+                return {"supported": True, "cancelled": not bool(res), "path": res[0] if res else None}
+
+            def pick_files(self):
+                file_types = ("Photos (*.jpg;*.jpeg;*.png;*.tif;*.tiff;*.webp;*.heic;*.cr2;*.cr3;*.nef;*.arw;*.raf;*.rw2;*.orf;*.pef;*.dng)",)
+                res = window.create_file_dialog(webview.OPEN_DIALOG, allow_multiple=True, file_types=file_types)
+                return {"supported": True, "cancelled": not bool(res), "paths": list(res) if res else []}
+
+        bridge = NativeDesktopBridge()
+        window = webview.create_window(
             title="FrameVault",
             url=url,
             width=1440,
             height=900,
             min_size=(1024, 680),
-            background_color="#0c0d10",
+            background_color="#09090b",
+            js_api=bridge,
         )
         webview.start()
         return

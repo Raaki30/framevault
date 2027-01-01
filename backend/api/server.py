@@ -12,7 +12,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -29,7 +29,14 @@ from backend.engines.organization_engine import OrganizationEngine
 from backend.engines.raw_engine import get_engine_capabilities
 from backend.engines.story_portfolio_engine import StoryPortfolioEngine
 from backend.engines.smart_organize_engine import SmartAutoOrganizeEngine
+from backend.engines.ai_culling_engine import AICullingEngine
+from backend.core.native_dialogs import pick_folder_native, pick_files_native
 from backend.engines.thumbnail_engine import ThumbnailEngine
+from backend.engines.instant_scan_engine import InstantScanEngine
+from backend.engines.raw_conversion_engine import RawConversionEngine
+from backend.engines.lightroom_engine import LightroomEngine
+from backend.engines.google_drive_engine import GoogleDriveEngine
+from backend.engines.custom_ai_organizer_engine import CustomAIOrganizerEngine
 
 
 class ImportRequest(BaseModel):
@@ -59,7 +66,7 @@ class CompareRequest(BaseModel):
 
 class SafeRemoveRequest(BaseModel):
     photo_ids: list[int]
-    mode: str = Field(default="catalog_only", pattern="^(catalog_only|quarantine)$")
+    mode: str = Field(default="recycle_bin", pattern="^(catalog_only|remove_from_catalog|quarantine|recycle_bin)$")
 
 
 class PhotoIdsRequest(BaseModel):
@@ -68,6 +75,12 @@ class PhotoIdsRequest(BaseModel):
 
 class SmartAnalyzeRequest(BaseModel):
     photo_ids: list[int] | None = None
+    template_id: str | None = None
+    event_name: str | None = None
+    event_date: str | None = None
+    location: str | None = None
+    photographer: str | None = None
+    rundown: str | None = None
 
 
 class SmartExecuteRequest(BaseModel):
@@ -77,6 +90,18 @@ class SmartExecuteRequest(BaseModel):
     operation: str = Field(default="copy", pattern="^(copy|move)$")
     confirm_move: bool = False
     include_rejected: bool = False
+    naming_template: str = "{orig}"
+    location: str = ""
+
+
+class NativeDialogRequest(BaseModel):
+    title: str | None = None
+    initial_dir: str | None = None
+
+
+class AICullRunRequest(BaseModel):
+    photo_ids: list[int] | None = None
+    force: bool = False
 
 
 class SmartRollbackRequest(BaseModel):
@@ -161,7 +186,104 @@ class CuratedCollectionRequest(BaseModel):
     preset: str = Field(default="storytelling_sequence")
 
 
-def create_app(data_dir: Path | str | None = None, enforce_csrf: bool = True) -> FastAPI:
+
+
+class InstantScanRequest(BaseModel):
+    folder_path: str
+    recursive: bool = True
+    async_thumbnails: bool = True
+
+
+class ConvertRequest(BaseModel):
+    output_dir: str
+    preset_id: str = "client_delivery"
+    photo_ids: list[int] | None = None
+    scope: str = "picked"
+    quality: int | None = None
+    color_space: str | None = None
+    resize_mode: str | None = None
+    resize_px: int | None = None
+    preserve_metadata: bool | None = None
+    filename_pattern: str | None = None
+    skip_existing: bool | None = True
+    run_async: bool = True
+
+
+class LightroomConfigRequest(BaseModel):
+    preferred_path: str
+    preferred_type: str = "classic"
+
+
+class LightroomOpenPhotosRequest(BaseModel):
+    photo_ids: list[int] | None = None
+    scope: str = "selected"
+    dry_run: bool = False
+
+
+class LightroomOpenFolderRequest(BaseModel):
+    folder_path: str
+    dry_run: bool = False
+
+
+class ExplorerOpenRequest(BaseModel):
+    target_path: str
+    select_file: bool = False
+    dry_run: bool = False
+
+
+class DriveConfigRequest(BaseModel):
+    client_id: str
+    client_secret: str = ""
+
+
+class DriveOAuthStartRequest(BaseModel):
+    redirect_uri: str | None = None
+
+
+class DriveCreateFolderRequest(BaseModel):
+    name: str
+    parent_id: str = "root"
+
+
+class DriveUploadRequest(BaseModel):
+    parent_folder_id: str = "root"
+    project_folder_name: str = "FrameVault_Delivery"
+    photo_ids: list[int] | None = None
+    local_dir: str | None = None
+    include_raw: bool = False
+    category_mapping: dict[str, str] | None = None
+    run_async: bool = True
+
+
+
+
+class CustomTemplateSaveRequest(BaseModel):
+    name: str
+    description: str = ""
+    tree: list[dict[str, Any]]
+
+
+class CustomClassifyRequest(BaseModel):
+    tree: list[dict[str, Any]]
+    photo_ids: list[int] | None = None
+    scope: str = "all"
+    collection_id: int | None = None
+
+
+class CustomExecuteRequest(BaseModel):
+    target_root: str
+    project_folder_name: str = "Custom_Organized_Project"
+    assignments: list[dict[str, Any]]
+    all_folder_paths: list[str] | None = None
+    operation: str = Field(default="copy", pattern="^(copy|move)$")
+    confirm_move: bool = False
+
+
+class CustomRollbackRequest(BaseModel):
+    batch_id: str
+
+
+def create_app(data_dir: Path | str | None = None, enforce_csrf: bool = True, drive_transport: Any | None = None) -> FastAPI:
     paths = AppPaths(data_dir)
     paths.ensure_dirs()
 
@@ -176,6 +298,12 @@ def create_app(data_dir: Path | str | None = None, enforce_csrf: bool = True) ->
     event_engine = EventEngine(db, organization_engine)
     story_engine = StoryPortfolioEngine(db, library_engine)
     smart_org_engine = SmartAutoOrganizeEngine(db, ai_engine, organization_engine)
+    ai_culling_engine = AICullingEngine(db, ai_engine, curation_engine)
+    instant_scan_engine = InstantScanEngine(db, paths)
+    raw_conversion_engine = RawConversionEngine(db)
+    lightroom_engine = LightroomEngine(db)
+    google_drive_engine = GoogleDriveEngine(db, transport=drive_transport)
+    custom_org_engine = CustomAIOrganizerEngine(db, ai_engine)
 
     app = FastAPI(title=APP_NAME, version=APP_VERSION)
     session_token = generate_session_token()
@@ -454,7 +582,7 @@ def create_app(data_dir: Path | str | None = None, enforce_csrf: bool = True) ->
         return curation_engine.remove_photos_safe(
             photo_ids=req.photo_ids,
             mode=req.mode,
-            quarantine_dir=paths.quarantine_dir if req.mode == "quarantine" else None,
+            quarantine_dir=paths.quarantine_dir if req.mode in ("quarantine", "recycle_bin") else None,
         )
 
     @app.get("/api/curation/settings")
@@ -675,10 +803,48 @@ def create_app(data_dir: Path | str | None = None, enforce_csrf: bool = True) ->
         return {"ok": True, "photo_id": photo_id, "original_path": req.new_path}
 
     # --- v2.0 Smart Auto-Organize (1-Click Event Detection & Physical Organization) ---
+    # --- v3.0 Native Windows Explorer Dialogs ---
+    @app.post("/api/native/pick-folder")
+    def native_pick_folder(req: NativeDialogRequest | None = None) -> dict[str, Any]:
+        return pick_folder_native(
+            title=(req.title if req and req.title else "Select Photo Folder"),
+            initial_dir=(req.initial_dir if req else None),
+        )
+
+    @app.post("/api/native/pick-files")
+    def native_pick_files(req: NativeDialogRequest | None = None) -> dict[str, Any]:
+        return pick_files_native(
+            title=(req.title if req and req.title else "Select Photos to Import"),
+            initial_dir=(req.initial_dir if req else None),
+        )
+
+    # --- v3.0 Explainable 10-Category AI Photo Culling ---
+    @app.get("/api/ai-culling/overview")
+    def ai_culling_overview() -> dict[str, Any]:
+        return ai_culling_engine.get_culling_overview()
+
+    @app.post("/api/ai-culling/run")
+    def ai_culling_run(req: AICullRunRequest | None = None) -> dict[str, Any]:
+        return ai_culling_engine.run_full_cull_analysis(
+            photo_ids=(req.photo_ids if req else None),
+            force=(req.force if req else False),
+        )
+
+    @app.get("/api/smart-organize/templates")
+    def smart_organize_templates() -> dict[str, Any]:
+        return {"templates": smart_org_engine.get_templates()}
+
     @app.post("/api/smart-organize/analyze")
     def smart_organize_analyze(req: SmartAnalyzeRequest | None = None) -> dict[str, Any]:
-        pids = req.photo_ids if req else None
-        return smart_org_engine.analyze_library(photo_ids=pids)
+        return smart_org_engine.analyze_library(
+            photo_ids=(req.photo_ids if req else None),
+            template_id=(req.template_id if req else None),
+            event_name=(req.event_name if req else None),
+            event_date=(req.event_date if req else None),
+            location=(req.location if req else None),
+            photographer=(req.photographer if req else None),
+            rundown=(req.rundown if req else None),
+        )
 
     @app.post("/api/smart-organize/execute")
     def smart_organize_execute(req: SmartExecuteRequest) -> dict[str, Any]:
@@ -690,6 +856,8 @@ def create_app(data_dir: Path | str | None = None, enforce_csrf: bool = True) ->
                 operation=req.operation,
                 confirm_move=req.confirm_move,
                 include_rejected=req.include_rejected,
+                naming_template=req.naming_template,
+                location=req.location,
             )
         except (ValueError, OSError) as exc:
             raise HTTPException(status_code=400, detail=str(exc))
@@ -703,6 +871,273 @@ def create_app(data_dir: Path | str | None = None, enforce_csrf: bool = True) ->
             except Exception as exc:
                 results.append({"batch_id": bid, "error": str(exc)})
         return {"ok": True, "results": results}
+
+
+    # --- v4.0 Unified Workflow Summary ---
+    @app.get("/api/workflow/summary")
+    def workflow_summary() -> dict[str, Any]:
+        total = db.query_one("SELECT COUNT(*) AS c FROM photos WHERE is_missing = 0") or {"c": 0}
+        curated = db.query_one("SELECT COUNT(*) AS c FROM photos WHERE is_missing = 0 AND flag = 'pick'") or {"c": 0}
+        organized = db.query_one("SELECT COUNT(*) AS c FROM operation_logs WHERE operation_type IN ('copy', 'move') AND status = 'completed'") or {"c": 0}
+        edited = db.query_one("SELECT COUNT(*) AS c FROM photos WHERE is_missing = 0 AND lifecycle_stage IN ('edited', 'uploaded')") or {"c": 0}
+        uploaded = db.query_one("SELECT COUNT(*) AS c FROM drive_uploads WHERE status = 'uploaded'") or {"c": 0}
+        folders = instant_scan_engine.list_scanned_folders()
+        lr_cfg = lightroom_engine.get_config()
+        drv_st = google_drive_engine.get_status()
+        return {
+            "stages": {
+                "source": int(total["c"]),
+                "curated": int(curated["c"]),
+                "organized": int(organized["c"]),
+                "edited": int(edited["c"]),
+                "uploaded": int(uploaded["c"]),
+            },
+            "scanned_folders": folders,
+            "lightroom_configured": lr_cfg["configured"],
+            "drive_connected": drv_st["connected"],
+        }
+
+    # --- v4.0 Non-Destructive Instant Folder Scanning ---
+    @app.post("/api/scan/folder")
+    def scan_folder(req: InstantScanRequest) -> dict[str, Any]:
+        try:
+            return instant_scan_engine.start_instant_scan(
+                folder_path=req.folder_path,
+                recursive=req.recursive,
+                async_thumbnails=req.async_thumbnails,
+            )
+        except (FileNotFoundError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/scan/jobs/{job_id}")
+    def get_scan_job(job_id: str) -> dict[str, Any]:
+        job = instant_scan_engine.get_scan_job(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Scan job not found")
+        return job
+
+    @app.get("/api/scan/folders")
+    def list_scanned_folders() -> dict[str, Any]:
+        return {"folders": instant_scan_engine.list_scanned_folders()}
+
+    # --- v4.0 RAW to JPEG Conversion Engine (LibRaw) ---
+    @app.get("/api/convert/presets")
+    def convert_presets() -> dict[str, Any]:
+        return raw_conversion_engine.get_presets()
+
+    @app.post("/api/convert/preview")
+    def convert_preview(req: ConvertRequest) -> dict[str, Any]:
+        overrides = {
+            "quality": req.quality,
+            "color_space": req.color_space,
+            "resize_mode": req.resize_mode,
+            "resize_px": req.resize_px,
+            "preserve_metadata": req.preserve_metadata,
+            "filename_pattern": req.filename_pattern,
+            "skip_existing": req.skip_existing,
+        }
+        return raw_conversion_engine.preview_conversion(
+            output_dir=req.output_dir,
+            preset_id=req.preset_id,
+            photo_ids=req.photo_ids,
+            scope=req.scope,
+            overrides=overrides,
+        )
+
+    @app.post("/api/convert/start")
+    def convert_start(req: ConvertRequest) -> dict[str, Any]:
+        overrides = {
+            "quality": req.quality,
+            "color_space": req.color_space,
+            "resize_mode": req.resize_mode,
+            "resize_px": req.resize_px,
+            "preserve_metadata": req.preserve_metadata,
+            "filename_pattern": req.filename_pattern,
+            "skip_existing": req.skip_existing,
+        }
+        try:
+            return raw_conversion_engine.start_conversion_job(
+                output_dir=req.output_dir,
+                preset_id=req.preset_id,
+                photo_ids=req.photo_ids,
+                scope=req.scope,
+                overrides=overrides,
+                run_async=req.run_async,
+            )
+        except (ValueError, OSError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/convert/jobs/{job_id}")
+    def get_convert_job(job_id: str) -> dict[str, Any]:
+        job = raw_conversion_engine.get_job(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Conversion job not found")
+        return job
+
+    @app.get("/api/convert/jobs")
+    def list_convert_jobs() -> dict[str, Any]:
+        return {"jobs": raw_conversion_engine.list_jobs()}
+
+    # --- v4.0 Adobe Lightroom & Windows Explorer Integration ---
+    @app.get("/api/lightroom/config")
+    def get_lightroom_config() -> dict[str, Any]:
+        return lightroom_engine.get_config()
+
+    @app.post("/api/lightroom/config")
+    def save_lightroom_config(req: LightroomConfigRequest) -> dict[str, Any]:
+        return lightroom_engine.save_config(req.preferred_path, req.preferred_type)
+
+    @app.post("/api/lightroom/open-photos")
+    def lightroom_open_photos(req: LightroomOpenPhotosRequest) -> dict[str, Any]:
+        try:
+            return lightroom_engine.open_photos_in_lightroom(
+                photo_ids=req.photo_ids,
+                scope=req.scope,
+                dry_run=req.dry_run,
+            )
+        except (ValueError, FileNotFoundError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.post("/api/lightroom/open-folder")
+    def lightroom_open_folder(req: LightroomOpenFolderRequest) -> dict[str, Any]:
+        try:
+            return lightroom_engine.open_folder_in_lightroom(req.folder_path, dry_run=req.dry_run)
+        except (ValueError, FileNotFoundError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.post("/api/explorer/open")
+    def explorer_open(req: ExplorerOpenRequest) -> dict[str, Any]:
+        try:
+            return lightroom_engine.open_in_explorer(
+                req.target_path,
+                select_file=req.select_file,
+                dry_run=req.dry_run,
+            )
+        except (ValueError, FileNotFoundError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    # --- v4.0 Google Drive Integration ---
+    @app.get("/api/drive/status")
+    def drive_status() -> dict[str, Any]:
+        return google_drive_engine.get_status()
+
+    @app.post("/api/drive/config")
+    def drive_config(req: DriveConfigRequest) -> dict[str, Any]:
+        return google_drive_engine.configure_oauth_client(req.client_id, req.client_secret)
+
+    @app.post("/api/drive/oauth/start")
+    def drive_oauth_start(request: Request, req: DriveOAuthStartRequest | None = None) -> dict[str, Any]:
+        redirect_uri = (req.redirect_uri if req and req.redirect_uri else f"{str(request.base_url).rstrip('/')}/api/drive/oauth/callback")
+        try:
+            return google_drive_engine.start_oauth_flow(redirect_uri)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/drive/oauth/callback", response_class=HTMLResponse)
+    def drive_oauth_callback(code: str = Query(...), state: str = Query(...)) -> HTMLResponse:
+        try:
+            google_drive_engine.complete_oauth_callback(code, state)
+            return HTMLResponse(
+                "<html><body style='background:#09090b;color:#f4f4f5;font-family:Segoe UI,sans-serif;padding:40px;'>"
+                "<h2>Google Drive Connected</h2><p>You can close this window and return to FrameVault.</p></body></html>"
+            )
+        except Exception as exc:
+            return HTMLResponse(
+                f"<html><body style='background:#09090b;color:#ef4444;font-family:Segoe UI,sans-serif;padding:40px;'>"
+                f"<h2>Google Drive Authorization Failed</h2><p>{exc}</p></body></html>",
+                status_code=400,
+            )
+
+    @app.post("/api/drive/disconnect")
+    def drive_disconnect() -> dict[str, Any]:
+        return google_drive_engine.disconnect()
+
+    @app.get("/api/drive/folders")
+    def drive_list_folders(parent_id: str = Query(default="root")) -> dict[str, Any]:
+        try:
+            return {"parent_id": parent_id, "folders": google_drive_engine.list_folders(parent_id)}
+        except (PermissionError, RuntimeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.post("/api/drive/folders")
+    def drive_create_folder(req: DriveCreateFolderRequest) -> dict[str, Any]:
+        try:
+            return google_drive_engine.create_folder(req.name, req.parent_id)
+        except (PermissionError, RuntimeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.post("/api/drive/upload")
+    def drive_upload(req: DriveUploadRequest) -> dict[str, Any]:
+        try:
+            return google_drive_engine.start_upload_job(
+                parent_folder_id=req.parent_folder_id,
+                project_folder_name=req.project_folder_name,
+                photo_ids=req.photo_ids,
+                local_dir=req.local_dir,
+                include_raw=req.include_raw,
+                category_mapping=req.category_mapping,
+                run_async=req.run_async,
+            )
+        except (PermissionError, FileNotFoundError, ValueError, RuntimeError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/drive/jobs/{job_id}")
+    def drive_get_job(job_id: str) -> dict[str, Any]:
+        job = google_drive_engine.get_job(job_id)
+        if not job:
+            raise HTTPException(status_code=404, detail="Drive upload job not found")
+        return job
+
+    @app.get("/api/drive/jobs")
+    def drive_list_jobs() -> dict[str, Any]:
+        return {"jobs": google_drive_engine.list_jobs()}
+
+
+    # --- v4.1 Custom AI Folder Organizer ---
+    @app.get("/api/custom-organizer/templates")
+    def custom_org_list_templates() -> dict[str, Any]:
+        return {"templates": custom_org_engine.list_templates()}
+
+    @app.post("/api/custom-organizer/templates")
+    def custom_org_save_template(req: CustomTemplateSaveRequest) -> dict[str, Any]:
+        try:
+            return custom_org_engine.save_template(req.name, req.tree, req.description)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.delete("/api/custom-organizer/templates/{db_id}")
+    def custom_org_delete_template(db_id: int) -> dict[str, Any]:
+        return custom_org_engine.delete_template(db_id)
+
+    @app.post("/api/custom-organizer/classify")
+    def custom_org_classify(req: CustomClassifyRequest) -> dict[str, Any]:
+        try:
+            return custom_org_engine.classify_preview(
+                tree=req.tree,
+                photo_ids=req.photo_ids,
+                scope=req.scope,
+                collection_id=req.collection_id,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.post("/api/custom-organizer/execute")
+    def custom_org_execute(req: CustomExecuteRequest) -> dict[str, Any]:
+        try:
+            return custom_org_engine.execute_assignments(
+                target_root=req.target_root,
+                project_folder_name=req.project_folder_name,
+                assignments=req.assignments,
+                all_folder_paths=req.all_folder_paths,
+                operation=req.operation,
+                confirm_move=req.confirm_move,
+            )
+        except (ValueError, OSError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.post("/api/custom-organizer/rollback")
+    def custom_org_rollback(req: CustomRollbackRequest) -> dict[str, Any]:
+        return custom_org_engine.rollback_batch(req.batch_id)
 
     frontend_dir = get_resource_dir() / "frontend"
     if frontend_dir.is_dir():

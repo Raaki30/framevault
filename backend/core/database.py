@@ -182,6 +182,93 @@ CREATE INDEX IF NOT EXISTS idx_photos_is_raw ON photos(is_raw);
 CREATE INDEX IF NOT EXISTS idx_photos_pair_group ON photos(pair_group_id);
 CREATE INDEX IF NOT EXISTS idx_metadata_captured_at ON photo_metadata(captured_at);
 CREATE INDEX IF NOT EXISTS idx_metadata_camera ON photo_metadata(camera_model);
+
+CREATE TABLE IF NOT EXISTS scanned_folders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    folder_path TEXT NOT NULL UNIQUE,
+    recursive INTEGER NOT NULL DEFAULT 1,
+    last_scanned_at TEXT,
+    file_count INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'idle'
+);
+
+CREATE TABLE IF NOT EXISTS scan_jobs (
+    id TEXT PRIMARY KEY,
+    folder_path TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'running',
+    total_discovered INTEGER NOT NULL DEFAULT 0,
+    indexed_files INTEGER NOT NULL DEFAULT 0,
+    added_files INTEGER NOT NULL DEFAULT 0,
+    modified_files INTEGER NOT NULL DEFAULT 0,
+    renamed_files INTEGER NOT NULL DEFAULT 0,
+    removed_files INTEGER NOT NULL DEFAULT 0,
+    unchanged_files INTEGER NOT NULL DEFAULT 0,
+    thumbnails_pending INTEGER NOT NULL DEFAULT 0,
+    thumbnails_done INTEGER NOT NULL DEFAULT 0,
+    error_message TEXT,
+    started_at TEXT NOT NULL,
+    completed_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS conversion_jobs (
+    id TEXT PRIMARY KEY,
+    preset TEXT NOT NULL,
+    output_dir TEXT NOT NULL,
+    total_files INTEGER NOT NULL DEFAULT 0,
+    completed_files INTEGER NOT NULL DEFAULT 0,
+    skipped_files INTEGER NOT NULL DEFAULT 0,
+    failed_files INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'running',
+    settings_json TEXT DEFAULT '{}',
+    results_json TEXT DEFAULT '[]',
+    error_message TEXT,
+    started_at TEXT NOT NULL,
+    completed_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS drive_uploads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    photo_id INTEGER REFERENCES photos(id) ON DELETE SET NULL,
+    local_path TEXT NOT NULL,
+    drive_file_id TEXT NOT NULL,
+    drive_folder_id TEXT NOT NULL,
+    drive_folder_path TEXT NOT NULL DEFAULT '',
+    file_size INTEGER NOT NULL DEFAULT 0,
+    file_mtime_ns INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'uploaded',
+    uploaded_at TEXT NOT NULL,
+    UNIQUE(local_path, drive_folder_id)
+);
+
+
+CREATE TABLE IF NOT EXISTS custom_folder_templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL UNIQUE,
+    description TEXT NOT NULL DEFAULT '',
+    tree_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS drive_upload_jobs (
+    id TEXT PRIMARY KEY,
+    root_folder_id TEXT,
+    root_folder_name TEXT,
+    share_link TEXT,
+    total_files INTEGER NOT NULL DEFAULT 0,
+    completed_files INTEGER NOT NULL DEFAULT 0,
+    skipped_files INTEGER NOT NULL DEFAULT 0,
+    failed_files INTEGER NOT NULL DEFAULT 0,
+    total_bytes INTEGER NOT NULL DEFAULT 0,
+    uploaded_bytes INTEGER NOT NULL DEFAULT 0,
+    speed_bps REAL NOT NULL DEFAULT 0.0,
+    eta_seconds REAL,
+    status TEXT NOT NULL DEFAULT 'running',
+    error_message TEXT,
+    started_at TEXT NOT NULL,
+    completed_at TEXT
+);
+
 """
 
 
@@ -213,6 +300,14 @@ class CatalogDatabase:
             cols = [r[1] for r in conn.execute('PRAGMA table_info(ai_analysis)').fetchall()]
             if 'embedding_json' not in cols:
                 conn.execute('ALTER TABLE ai_analysis ADD COLUMN embedding_json TEXT')
+            pcols = [r[1] for r in conn.execute('PRAGMA table_info(photos)').fetchall()]
+            if 'file_mtime_ns' not in pcols:
+                conn.execute('ALTER TABLE photos ADD COLUMN file_mtime_ns INTEGER NOT NULL DEFAULT 0')
+            if 'file_identity' not in pcols:
+                conn.execute('ALTER TABLE photos ADD COLUMN file_identity TEXT')
+            if 'lifecycle_stage' not in pcols:
+                conn.execute("ALTER TABLE photos ADD COLUMN lifecycle_stage TEXT NOT NULL DEFAULT 'source'")
+            conn.execute('CREATE INDEX IF NOT EXISTS idx_photos_identity ON photos(file_identity)')
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:

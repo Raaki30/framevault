@@ -2,7 +2,7 @@
 $ErrorActionPreference = "Stop"
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 $ReleaseDir = Join-Path $RepoRoot "release\windows"
-$SetupExe = Join-Path $ReleaseDir "FrameVault_Setup_2.0.0_x64.exe"
+$SetupExe = Join-Path $ReleaseDir "FrameVault_Setup_4.1.0_x64.exe"
 $InstallDir = Join-Path $env:LOCALAPPDATA "Programs\FrameVault"
 $InstalledExe = Join-Path $InstallDir "FrameVault.exe"
 

@@ -1,22 +1,22 @@
-; Inno Setup 6 Script for FrameVault v2.0.0 Windows x64 Installer
+; Inno Setup 6 Script for FrameVault v4.1.0 Windows x64 Installer
 ; Least-privilege per-user installation, Desktop & Start Menu shortcuts, safe uninstallation.
 
 [Setup]
 AppId={{8D4F6A2E-1B9C-4E73-A5F2-90C8E2B41F10}
 AppName=FrameVault
-AppVersion=2.0.0
-AppVerName=FrameVault 2.0.0
+AppVersion=4.1.0
+AppVerName=FrameVault 4.1.0
 AppPublisher=FrameVault Local DAM
 AppPublisherURL=https://framevault.local
 DefaultDirName={localappdata}\Programs\FrameVault
 DefaultGroupName=FrameVault
 SetupIconFile=..\assets\framevault.ico
 UninstallDisplayIcon={app}\FrameVault.exe
-UninstallDisplayName=FrameVault 2.0.0
+UninstallDisplayName=FrameVault 4.1.0
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\release\windows
-OutputBaseFilename=FrameVault_Setup_2.0.0_x64
+OutputBaseFilename=FrameVault_Setup_4.1.0_x64
 Compression=lzma2/ultra64
 SolidCompression=yes
 ArchitecturesAllowed=x64compatible

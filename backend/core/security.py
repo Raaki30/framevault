@@ -24,7 +24,7 @@ WINDOWS_RESERVED_NAMES: frozenset[str] = frozenset({
 })
 
 # Only allowlisted tokens may be substituted in naming templates (blocks str.format attribute access)
-_TOKEN_PATTERN = re.compile(r"\{(date|time|orig|camera|lens|location|event|phase|seq)(?::0([1-6])d)?\}")
+_TOKEN_PATTERN = re.compile(r"\{(date|time|orig|camera|lens|location|event|phase|preset|seq)(?::0([1-6])d)?\}")
 
 
 def is_symlink_or_reparse(path: Path) -> bool:

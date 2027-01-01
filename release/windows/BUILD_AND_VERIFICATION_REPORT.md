@@ -1,7 +1,7 @@
-# FrameVault v2.0.0 — Windows Build & Installation Verification Report
+# FrameVault v4.1.0 — Windows Build & Installation Verification Report
 
 **Build Target:** Windows 10 / Windows 11 (x64)  
-**Application Version:** `2.0.0`  
+**Application Version:** `4.1.0`  
 **Local Preparation Environment:** Linux `x86_64` (Python 3.11, Node.js, Git)  
 **Report Date:** 2026-12-31
 
@@ -16,8 +16,8 @@ This workspace runs on an isolated **Linux x64** VM without Windows cross-compil
 | Multi-resolution Windows Icon (`.ico`, 7 sizes 16–256px) | **Built & Verified** (`36,778 bytes`, valid ICO header) | `assets/framevault.ico`, `release/windows/framevault.ico` |
 | Windows PE Version Metadata (`VSVersionInfo`) | **Configured & Ready** | `packaging/windows_version_info.py` |
 | PyInstaller Standalone Spec (`FrameVault.exe`, `console=False`) | **Configured & Frozen-Path Hardened** (`sys._MEIPASS`) | `packaging/FrameVault.spec` |
-| WiX Toolset v4 Native MSI Installer (`FrameVault_2.0.0_x64.msi`) | **Configured & Ready** (per-user, Desktop + Start Menu shortcuts) | `packaging/FrameVault.wxs` |
-| Inno Setup 6 EXE Installer (`FrameVault_Setup_2.0.0_x64.exe`) | **Configured & Ready** (per-user, Desktop + Start Menu shortcuts) | `packaging/FrameVault_Installer.iss` |
+| WiX Toolset v4 Native MSI Installer (`FrameVault_4.1.0_x64.msi`) | **Configured & Ready** (per-user, Desktop + Start Menu shortcuts) | `packaging/FrameVault.wxs` |
+| Inno Setup 6 EXE Installer (`FrameVault_Setup_4.1.0_x64.exe`) | **Configured & Ready** (per-user, Desktop + Start Menu shortcuts) | `packaging/FrameVault_Installer.iss` |
 | Native `windows-latest` GitHub Actions CI/CD Release Workflow | **Configured & Ready** | `.github/workflows/build-windows-release.yml` |
 | Reproducible Windows Build & Verification Scripts | **Configured & Ready** | `release/windows/build_windows_release.ps1`, `release/windows/verify_windows_release.ps1` |
 | Compiled Windows Binaries (`.exe`, `.msi`, `Setup.exe`) | **Not compiled on Linux** — generated automatically by `windows-latest` CI or `build_windows_release.ps1` on Windows | Output path on Windows: `release/windows/` |
@@ -31,7 +31,7 @@ This workspace runs on an isolated **Linux x64** VM without Windows cross-compil
    - User database (`catalog.sqlite3`), thumbnail/preview caches, backups, quarantine, and logs resolve strictly to `%LOCALAPPDATA%\FrameVault`.
 2. **Native Windowless Desktop Shell:**
    - Fixed `desktop/launch_windows.py` so PyWebView (Edge WebView2) is used first, and fallback Microsoft Edge `--app` mode waits on the window process (`proc.wait()`) instead of terminating the backend prematurely.
-   - Configured `console=False`, embedded `framevault.ico`, and Windows `VSVersionInfo` (`2.0.0.0`) in `packaging/FrameVault.spec`.
+   - Configured `console=False`, embedded `framevault.ico`, and Windows `VSVersionInfo` (`4.1.0.0`) in `packaging/FrameVault.spec`.
 3. **Least-Privilege Per-User Installers (MSI + Setup.exe):**
    - Both `FrameVault.wxs` (WiX v4 `.msi`) and `FrameVault_Installer.iss` (Inno Setup 6 `.exe`) install per-user under `%LOCALAPPDATA%\Programs\FrameVault` without requiring Administrator UAC elevation.
    - Both create Start Menu and Desktop shortcuts with `framevault.ico`, and uninstall cleanly without touching user photo libraries or catalog backups.
@@ -50,5 +50,5 @@ This workspace runs on an isolated **Linux x64** VM without Windows cross-compil
 
 ### Automated on Windows (`windows-latest` CI Runner / Windows 10–11 Host)
 When `.github/workflows/build-windows-release.yml` runs on GitHub Actions (`windows-latest`) or when `.\release\windows\build_windows_release.ps1` + `.\release\windows\verify_windows_release.ps1` are run on Windows 10/11:
-1. Builds `dist\FrameVault\FrameVault.exe`, `release\windows\FrameVault_2.0.0_x64_Portable.zip`, `release\windows\FrameVault_2.0.0_x64.msi`, `release\windows\FrameVault_Setup_2.0.0_x64.exe`, and `release\windows\SHA256SUMS.txt`.
+1. Builds `dist\FrameVault\FrameVault.exe`, `release\windows\FrameVault_4.1.0_x64_Portable.zip`, `release\windows\FrameVault_4.1.0_x64.msi`, `release\windows\FrameVault_Setup_4.1.0_x64.exe`, and `release\windows\SHA256SUMS.txt`.
 2. Executes silent per-user installation (`/VERYSILENT`), verifies `FrameVault.lnk` on Desktop and Start Menu, launches the installed `FrameVault.exe`, imports test photos, verifies SQLite persistence across restart, runs silent uninstallation, and verifies user photos remain untouched.
